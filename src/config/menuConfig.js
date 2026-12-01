@@ -78,6 +78,11 @@ export const menuItems = [
         label: <Link href="/dashboard/cms/create">Create Pages</Link>,
         module: "cmsPages",
       },
+      {
+        key: "/dashboard/cms/popular-routes",
+        label: <Link href="/dashboard/cms/popular-routes">Popular Routes</Link>,
+        module: "cmsPages",
+      },
     ],
   },
 

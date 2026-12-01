@@ -124,8 +124,9 @@ export const previewSlugApi = async (payload) => {
 /*
 MEDIA
 */
-export const uploadMediaApi = async (formData) => {
+export const uploadMediaApi = async (formData, { skipToast } = {}) => {
   const res = await api.post("/media/upload", formData, {
+    skipToast,
     headers: {
       "Content-Type": "multipart/form-data",
     },
