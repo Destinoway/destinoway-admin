@@ -61,7 +61,7 @@ export default function CMSImageUpload({ form, namePath, label = "Image" }) {
                 uid: "-1",
                 name: "image",
                 status: "done",
-                url: encodeURI(image),
+                url: image,
               },
             ]
           : [];
@@ -108,7 +108,7 @@ export default function CMSImageUpload({ form, namePath, label = "Image" }) {
                 }}
                 preview={{
                   open: previewOpen,
-                  src: encodeURI(image),
+                  src: image,
                   onOpenChange: (open) => setPreviewOpen(open),
                 }}
               />
