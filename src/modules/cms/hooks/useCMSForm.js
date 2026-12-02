@@ -23,7 +23,6 @@ export default function useCMSForm({ id, form }) {
       try {
         const page = await getCMSPageApi(id);
 
-        console.log("use cms page", page);
         form.setFieldsValue({
           ...page,
           blogMeta: {
@@ -46,8 +45,6 @@ export default function useCMSForm({ id, form }) {
           url: page?.url,
           canonicalUrl: page?.canonicalUrl ?? "",
           featuredImageAlt: page?.featuredImageAlt ?? "",
-          originalSlug: page?.slug,
-          originalUrl: page?.url,
         });
       } catch {
         message.error("Failed to load page");
@@ -59,6 +56,9 @@ export default function useCMSForm({ id, form }) {
 
   const previewSlug = useCallback(async () => {
     const values = form.getFieldsValue(true);
+
+    if (values.entityType === "hotelListing" && !slugify(values.data?.citySlug)) return;
+    if (!values.title && !values.slug) return;
 
     // Static / Marketing
     if (
@@ -82,25 +82,37 @@ export default function useCMSForm({ id, form }) {
       const payload = {
         title: values.title,
         entityType: values.entityType,
-        entityId: values.entityId,
+        slug: slugify(values.slug) || undefined,
+        entityId: values.entityType === "hotelListing" ? null : values.entityId,
         data: {
           cityMeta: values.cityMeta || null,
+          ...(values.entityType === "hotelListing" && {
+            citySlug: slugify(values.data?.citySlug),
+          }),
           hotelMeta: values?.data?.hotelMeta || null,
         },
       };
 
       const res = await previewSlugApi(payload);
 
-      form.setFieldsValue({
-        slug: res.slug,
-        url: res.url,
-      });
+      const current = form.getFieldsValue(true);
+      if (
+        current.title === values.title &&
+        current.slug === values.slug &&
+        current.entityType === values.entityType &&
+        current.entityId === values.entityId &&
+        current.cityMeta === values.cityMeta &&
+        current.data?.hotelMeta === values.data?.hotelMeta &&
+        current.data?.citySlug === values.data?.citySlug
+      ) {
+        form.setFieldValue("url", res?.url);
+      }
     } catch (err) {
       console.log(err);
     }
   }, [form]);
 
-  const handleSubmit = async (values) => {
+  const handleSubmit = async () => {
     const formValues = form.getFieldsValue(true);
 
     if (formValues.entityType === "hotelCity") {
@@ -123,7 +135,15 @@ export default function useCMSForm({ id, form }) {
       }
     }
 
-    const finalSlug = slugify(formValues.slug || "");
+    const listing = formValues.entityType === "hotelListing";
+    const citySlug = slugify(formValues.data?.citySlug);
+    const finalSlug = slugify(
+      formValues.slug || (listing ? formValues.title : ""),
+    );
+    if (listing && (!citySlug || !finalSlug)) {
+      message.warning("City slug and page slug are required");
+      return;
+    }
     if (finalSlug !== (formValues.slug || "")) {
       form.setFieldsValue({ slug: finalSlug });
     }
@@ -153,7 +173,7 @@ export default function useCMSForm({ id, form }) {
         description: formValues.description,
         featuredImage: formValues?.blogMeta?.featuredImage,
         featuredImageAlt: (formValues.featuredImageAlt ?? "").trim(),
-        entityId: formValues.entityId,
+        entityId: listing ? null : formValues.entityId,
         metaTitle: formValues.metaTitle,
         metaDescription: formValues.metaDescription,
         canonicalUrl: (formValues.canonicalUrl ?? "").trim(),
@@ -166,29 +186,22 @@ export default function useCMSForm({ id, form }) {
         data: {
           ...(formValues?.data || {}),
           cityMeta: formValues?.cityMeta || null,
+          ...(listing && { citySlug, hotelMeta: null }),
         },
       };
 
-      let savedPage;
-      if (id) {
-        const response = await updateCMS.mutateAsync({
-          id,
-          data: payload,
-        });
-        savedPage = response?.data?.data;
-        await verifyPublishedPage(savedPage);
-        router.push("/dashboard/cms/pages");
-      } else {
-        const response = await createCMS.mutateAsync(payload);
-        savedPage = response?.data?.data;
-        await verifyPublishedPage(savedPage);
-
-        form.resetFields();
-
-        form.setFieldsValue({
-          isPublished: true,
-          entityType: "static",
-        });
+      const response = id
+        ? await updateCMS.mutateAsync({ id, data: payload })
+        : await createCMS.mutateAsync(payload);
+      const savedPage = response?.data;
+      const savedId = savedPage?._id || savedPage?.id || id;
+      form.setFieldsValue({
+        slug: savedPage?.slug ?? finalSlug,
+        url: savedPage?.url ?? (id ? (await getCMSPageApi(id))?.url : ""),
+      });
+      await verifyPublishedPage(savedPage);
+      if (!id && savedId) {
+        router.replace(`/dashboard/cms/edit/${savedId}`);
       }
     } catch (err) {
       const apiMessage = err?.response?.data?.message;

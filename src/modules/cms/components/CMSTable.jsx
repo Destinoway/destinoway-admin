@@ -42,7 +42,7 @@ export default function CMSTable({
       title: "Slug",
       dataIndex: "slug",
       width: 280,
-      render: (val, record) => {
+      render: (_, record) => {
         return (
           <div
             style={{
@@ -61,7 +61,7 @@ export default function CMSTable({
                 maxWidth: 200,
               }}
             >
-              {record.url || `/${val}`}
+              {record.url || "?"}
             </span>
 
             <Tooltip title="Copy URL">

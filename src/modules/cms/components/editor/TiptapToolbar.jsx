@@ -38,7 +38,11 @@ import {
   Upload,
 } from "antd";
 import { useState } from "react";
-import { uploadMediaApi } from "../../api/cms.service";
+import {
+  CMS_IMAGE_ACCEPT,
+  getCMSImageFileError,
+  uploadCMSImage,
+} from "../../api/cms.service";
 
 const { Dragger } = Upload;
 
@@ -499,14 +503,7 @@ export default function TiptapToolbar({
 
     setImageUploading(true);
     try {
-      const formData = new FormData();
-      formData.append("file", imageFile);
-      formData.append("folder", "cms");
-      const response = await uploadMediaApi(formData);
-      const uploadedUrl = response?.data?.url || response?.url;
-      if (!uploadedUrl)
-        throw new Error("Image URL not found in upload response");
-      insertImage(uploadedUrl);
+      insertImage(await uploadCMSImage(imageFile));
       message.success("Image uploaded");
     } catch (error) {
       console.error("Image upload failed:", error);
@@ -835,12 +832,13 @@ export default function TiptapToolbar({
               label: "Upload image",
               children: (
                 <Dragger
-                  accept="image/*"
+                  accept={CMS_IMAGE_ACCEPT}
                   maxCount={1}
                   multiple={false}
                   beforeUpload={(file) => {
-                    if (!file.type.startsWith("image/")) {
-                      message.error("Only image files are allowed.");
+                    const error = getCMSImageFileError(file);
+                    if (error) {
+                      message.error(error);
                       return Upload.LIST_IGNORE;
                     }
                     setImageFile(file);

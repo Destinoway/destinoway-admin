@@ -26,7 +26,6 @@ import { useDebounce } from "use-debounce";
 import { getCMSPageBySlugApi } from "../api/cms.service";
 import useCMSForm from "../hooks/useCMSForm";
 import {
-  buildEntitySlugAndUrl,
   buildFrontendUrl,
   slugify,
 } from "../utils/cmsUrl";
@@ -48,14 +47,10 @@ export default function CMSForm({ id }) {
     entityType === "blog",
   );
 
-  console.log("CMSForm masterData", masterData);
-
   const title = Form.useWatch("title", form);
   const slug = Form.useWatch("slug", form);
+  const citySlug = Form.useWatch(["data", "citySlug"], form);
   const [debouncedSlug] = useDebounce(slugify(slug || ""), 500);
-  const originalSlug = Form.useWatch("originalSlug", form);
-  const originalUrl = Form.useWatch("originalUrl", form);
-  const entityId = Form.useWatch("entityId", form);
   const hotelMeta = Form.useWatch(["data", "hotelMeta"], form);
   const cityMeta = Form.useWatch("cityMeta", form);
 
@@ -80,33 +75,11 @@ export default function CMSForm({ id }) {
   );
 
   useEffect(() => {
-    return () => {
-      debouncedPreview.cancel();
-    };
-  }, [debouncedPreview]);
-
-  useEffect(() => {
     if (id) return;
 
-    if (
-      entityType === "static" ||
-      entityType === "marketing" ||
-      entityType === "blog"
-    ) {
-      if (title) {
-        debouncedPreview();
-      }
-    }
-
-    if (entityType === "hotelCity" || entityType === "hotel") {
-      const generated = buildEntitySlugAndUrl({
-        entityType,
-        cityMeta,
-        hotelMeta,
-      });
-      if (generated) form.setFieldsValue(generated);
-    }
-  }, [entityType, title, cityMeta, hotelMeta, id, debouncedPreview, form]);
+    debouncedPreview();
+    return () => debouncedPreview.cancel();
+  }, [entityType, title, cityMeta, hotelMeta, slug, citySlug, id, debouncedPreview]);
 
   const slugQuery = useQuery({
     queryKey: ["cmsSlugCheck", debouncedSlug],
@@ -149,17 +122,6 @@ export default function CMSForm({ id }) {
   };
 
   const url = Form.useWatch("url", form);
-  const urlChanged = Boolean(originalUrl && url && originalUrl !== url);
-
-  const buildSlugUrl = (finalSlug) => {
-    if (entityType === "hotelCity") return `/hotels/${finalSlug}`;
-    if (entityType === "hotel") {
-      const citySlug = slugify((cityMeta?.destination || "").split(",")[0]);
-      return `/hotel-details/${citySlug}/${finalSlug}`;
-    }
-    return `/${finalSlug}`;
-  };
-
   // Keeps trailing "-" while typing; full normalization happens on blur/submit.
   const handleSlugChange = (event) => {
     const typedSlug = event.target.value
@@ -169,15 +131,12 @@ export default function CMSForm({ id }) {
       .replace(/-+/g, "-")
       .replace(/^-/, "");
 
-    form.setFieldsValue({
-      slug: typedSlug,
-      url: buildSlugUrl(slugify(typedSlug)),
-    });
+    form.setFieldValue("slug", typedSlug);
   };
 
   const handleSlugBlur = () => {
     const finalSlug = slugify(form.getFieldValue("slug") || "");
-    form.setFieldsValue({ slug: finalSlug, url: buildSlugUrl(finalSlug) });
+    form.setFieldValue("slug", finalSlug);
   };
 
   const handleCopySlug = async () => {
@@ -243,6 +202,10 @@ export default function CMSForm({ id }) {
                   {
                     value: "hotelCity",
                     label: "City Pages",
+                  },
+                  {
+                    value: "hotelListing",
+                    label: "Hotel Area / Category",
                   },
                   {
                     value: "hotel",
@@ -323,15 +286,6 @@ export default function CMSForm({ id }) {
                     title="Slug availability could not be checked."
                   />
                 )}
-                {urlChanged && (
-                  <Alert
-                    type="warning"
-                    showIcon
-                    title="Public URL will change when you save."
-                    description={`${originalUrl || `/${originalSlug}`} → ${url || `/${slug}`}. The CMS backend records the old path as a 301 redirect; check redirect history below after saving.`}
-                    style={{ marginTop: 8 }}
-                  />
-                )}
               </Col>
 
               <Col xs={24} md={6}>
@@ -369,6 +323,16 @@ export default function CMSForm({ id }) {
                 </Form.Item>
               </Col>
             </Row>
+
+            {entityType === "hotelListing" && (
+              <Form.Item
+                name={["data", "citySlug"]}
+                label="City slug"
+                rules={[{ required: true, message: "Enter a city slug" }]}
+              >
+                <Input placeholder="jaipur" />
+              </Form.Item>
+            )}
 
             {id && <CMSRedirectHistory id={id} />}
 
@@ -499,7 +463,7 @@ export default function CMSForm({ id }) {
                   block
                   size="large"
                   onClick={handlePreview}
-                  disabled={!form.getFieldValue("url")}
+                  disabled={!id || !url}
                 >
                   Preview
                 </Button>
