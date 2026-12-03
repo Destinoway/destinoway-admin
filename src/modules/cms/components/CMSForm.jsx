@@ -31,6 +31,7 @@ import {
 } from "../utils/cmsUrl";
 import ImageUpload from "./../../shared/imageUpload/ImageUpload"; // apne path ke hisab se
 import CMSBlocksBuilder from "./CMSBlocksBuilder";
+import { openWebsiteDraftPreview } from "../utils/openWebsiteDraftPreview";
 import CMSRedirectHistory from "./CMSRedirectHistory";
 import CMSSeoFields from "./CMSSeoFields";
 import CMSCitySelector from "./entity-selector/CMSCitySelector";
@@ -104,8 +105,14 @@ export default function CMSForm({ id }) {
   const handlePreview = () => {
     const values = form.getFieldsValue(true);
 
-    if (!id) {
-      message.warning("Save draft before preview");
+    if (!values.savedIsPublished || !values.isPublished) {
+      openWebsiteDraftPreview(() => ({
+        title: values.title,
+        slug: slugify(values.slug || values.title),
+        entityType: values.entityType,
+        entityId: values.entityId,
+        data: { ...values.data, cityMeta: values.cityMeta || values.data?.cityMeta },
+      })).catch((error) => message.error(error.message));
       return;
     }
 
@@ -463,7 +470,7 @@ export default function CMSForm({ id }) {
                   block
                   size="large"
                   onClick={handlePreview}
-                  disabled={!id || !url}
+                  disabled={Boolean(id) && !title}
                 >
                   Preview
                 </Button>

@@ -7,6 +7,8 @@ import {
     EyeOutlined,
 } from "@ant-design/icons";
 import { App, Button, Empty, Popconfirm, Table, Tag, Tooltip } from "antd";
+import { getCMSPageApi } from "../api/cms.service";
+import { openWebsiteDraftPreview } from "../utils/openWebsiteDraftPreview";
 import { buildFrontendUrl } from "../utils/cmsUrl";
 
 export default function CMSTable({
@@ -125,8 +127,14 @@ export default function CMSTable({
                 <Tooltip title="Preview">
                   <Button
                     icon={<EyeOutlined />}
-                    href={buildFrontendUrl(record.url, { preview: true })}
-                    disabled={!record.url}
+                    href={record.isPublished
+                      ? buildFrontendUrl(record.url, { preview: true })
+                      : undefined}
+                    onClick={record.isPublished ? undefined : () => {
+                      openWebsiteDraftPreview(() => getCMSPageApi(record._id))
+                        .catch((error) => message.error(error.message));
+                    }}
+                    disabled={record.isPublished ? !record.url : !canEdit}
                     target="_blank"
                     rel="noopener noreferrer"
                   />

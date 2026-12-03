@@ -43,6 +43,7 @@ export default function useCMSForm({ id, form }) {
 
           entityId: page?.entityId,
           url: page?.url,
+          savedIsPublished: page?.isPublished,
           canonicalUrl: page?.canonicalUrl ?? "",
           featuredImageAlt: page?.featuredImageAlt ?? "",
         });
@@ -198,6 +199,7 @@ export default function useCMSForm({ id, form }) {
       form.setFieldsValue({
         slug: savedPage?.slug ?? finalSlug,
         url: savedPage?.url ?? (id ? (await getCMSPageApi(id))?.url : ""),
+        savedIsPublished: savedPage?.isPublished ?? payload.isPublished,
       });
       await verifyPublishedPage(savedPage);
       if (!id && savedId) {
