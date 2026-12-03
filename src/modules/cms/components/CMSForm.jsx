@@ -1,6 +1,7 @@
 "use client";
 
 import { useMasterData } from "@/modules/master-data/hooks/useMasterData";
+import { MASTER_DATA_TYPES } from "@/modules/master-data/constants/masterData.constants";
 import { usePermission } from "@/modules/shared/hooks/usePermission";
 import { CopyOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
@@ -41,12 +42,26 @@ export default function CMSForm({ id }) {
   const { message } = App.useApp();
   const [form] = Form.useForm();
   const entityType = Form.useWatch("entityType", form);
-  const { masterData } = useMasterData(
+  const categoryId = Form.useWatch("categoryId", form);
+  const { canRead: canReadMasterData, isAdmin: isMasterDataAdmin } =
+    usePermission("destination");
+  const {
+    masterData,
+    isLoading: categoriesLoading,
+    isError: categoriesFailed,
+  } = useMasterData(
     {
-      type: "BLOGS",
+      type: MASTER_DATA_TYPES.BLOG_CATEGORIES,
     },
     entityType === "blog",
   );
+  const blogCategories = masterData
+    .filter((item) => item._id && (item.isActive !== false || item._id === categoryId))
+    .map((item) => ({
+      label: item.isActive === false ? `${item.placeName} (inactive)` : item.placeName,
+      value: item._id,
+      disabled: item.isActive === false,
+    }));
 
   const title = Form.useWatch("title", form);
   const slug = Form.useWatch("slug", form);
@@ -238,6 +253,18 @@ export default function CMSForm({ id }) {
                     label={
                       <span className="font-bold">Select Blog Category</span>
                     }
+                    extra={
+                      !categoriesLoading && !categoriesFailed && (
+                        <Space wrap>
+                          {blogCategories.length === 1 && "Only one blog category is available."}
+                          {(canReadMasterData || isMasterDataAdmin) && (
+                            <a href="/dashboard/master-data" target="_blank" rel="noopener noreferrer">
+                              Manage in Master Data
+                            </a>
+                          )}
+                        </Space>
+                      )
+                    }
                     rules={[
                       {
                         required: true,
@@ -249,10 +276,12 @@ export default function CMSForm({ id }) {
                       size="large"
                       placeholder="Select Blog Category"
                       allowClear
-                      options={(masterData || []).map((item) => ({
-                        label: item.placeName,
-                        value: item._id,
-                      }))}
+                      showSearch={{ optionFilterProp: "label" }}
+                      loading={categoriesLoading}
+                      notFoundContent={
+                        categoriesFailed ? "Could not load blog categories" : "No matching blog categories"
+                      }
+                      options={blogCategories}
                     />
                   </Form.Item>
                 </Col>
