@@ -1,5 +1,23 @@
 import api from "@/services/api";
 
+function readBusMarkup(body) {
+  const { flatMarkup, markupPercent } = body?.data ?? {};
+  if (body?.success !== true || ![flatMarkup, markupPercent].every(Number.isFinite)) {
+    throw new Error(body?.message || "Invalid bus markup response.");
+  }
+  return { flatMarkup, markupPercent };
+}
+
+export async function getBusMarkup(signal) {
+  const { data } = await api.get("/admin/bus-markup", { signal, skipToast: true });
+  return readBusMarkup(data);
+}
+
+export async function saveBusMarkup(values) {
+  const { data } = await api.patch("/admin/bus-markup", values, { skipToast: true });
+  return readBusMarkup(data);
+}
+
 export const createMarkupApi = async (data) => {
   const res = await api.post("/markup/createMarkup", data, {
     // skipToast: true,

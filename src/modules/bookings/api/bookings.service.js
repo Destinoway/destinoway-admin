@@ -11,3 +11,26 @@ export const getHotelBookingByReference = async (bookingRef) => {
   );
   return res.data;
 };
+
+export async function getBusBookings(params, signal) {
+  const { data } = await api.get("/admin/bus-bookings", {
+    params,
+    signal,
+    skipToast: true,
+  });
+  if (data?.success === false || !Array.isArray(data?.data?.bookings)) {
+    throw new Error(data?.message || "Unable to load bus bookings.");
+  }
+  return data.data;
+}
+
+export async function getBusBooking(bookingId, signal) {
+  const { data } = await api.get(
+    `/admin/bus-bookings/${encodeURIComponent(bookingId)}`,
+    { signal, skipToast: true },
+  );
+  if (data?.success === false || !data?.data) {
+    throw new Error(data?.message || "Unable to load bus booking details.");
+  }
+  return data.data;
+}

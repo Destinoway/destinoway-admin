@@ -2,18 +2,19 @@
 import { PlusOutlined } from "@ant-design/icons";
 
 import { usePermission } from "@/modules/shared/hooks/usePermission";
-import { Button, Card, Empty } from "antd";
-import { useMemo, useState } from "react";
+import { Button, Card, Descriptions, Empty, Space } from "antd";
+import { useCallback, useMemo, useState } from "react";
 import { useDebounce } from "use-debounce";
 import MarkupFilters from "../componants/MarkupFilters";
 import MarkupFormModal from "../componants/MarkupFormModal";
 import MarkupTable from "../componants/MarkupTable";
-import { useMarkups } from "../hooks/useMarkups";
+import { useBusMarkup, useMarkups } from "../hooks/useMarkups";
 
 export default function MarkupsPage() {
   const [open, setOpen] = useState(false);
   const [editData, setEditData] = useState(null);
   const [isTaxEdit, setIsTaxEdit] = useState(false);
+  const [initialLevel, setInitialLevel] = useState(undefined);
   const [search, setSearch] = useState("");
   const [levelFilter, setLevelFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -24,6 +25,8 @@ export default function MarkupsPage() {
     usePermission("Markups");
 
   const canFetch = canRead || isAdmin;
+  const showBusMarkup = canFetch && levelFilter !== "serviceTax";
+  const { settings: busMarkup } = useBusMarkup(showBusMarkup);
 
   const [limit, setLimit] = useState(10);
   const [debouncedSearch] = useDebounce(search, 500);
@@ -34,10 +37,16 @@ export default function MarkupsPage() {
   // ================= RESET =================
 
   const handleResetFilters = useCallback(() => {
+    setPage(1);
     setStatusFilter("all");
     setLevelFilter("all");
     setSearch("");
   }, []);
+
+  const showServiceTaxes = () => {
+    handleResetFilters();
+    setLevelFilter("serviceTax");
+  };
 
   // ================= API =================
 
@@ -55,11 +64,12 @@ export default function MarkupsPage() {
       }),
 
       ...(showSearch &&
+        search.trim() &&
         debouncedSearch && {
           search: debouncedSearch,
         }),
     }),
-    [page, limit, statusFilter, levelFilter, showSearch, debouncedSearch],
+    [page, limit, statusFilter, levelFilter, showSearch, search, debouncedSearch],
   );
 
   const {
@@ -85,6 +95,13 @@ export default function MarkupsPage() {
     setOpen(true);
   }, []);
 
+  const openMarkupForm = (level) => {
+    setEditData(null);
+    setIsTaxEdit(false);
+    setInitialLevel(level);
+    setOpen(true);
+  };
+
   return (
     <>
       <Card
@@ -94,21 +111,41 @@ export default function MarkupsPage() {
             : "Markup Management"
         }
         extra={
-          canCreate && (
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => {
-                setEditData(null);
-                setIsTaxEdit(false);
-                setOpen(true);
-              }}
-            >
-              {levelFilter === "serviceTax" ? "Create Tax" : "Create Markup"}
-            </Button>
-          )
+          <Space wrap>
+            {canFetch && levelFilter !== "serviceTax" && (
+              <Button onClick={showServiceTaxes}>Service Tax</Button>
+            )}
+            {canCreate && (
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => openMarkupForm(levelFilter === "serviceTax" ? "serviceTax" : undefined)}
+              >
+                {levelFilter === "serviceTax" ? "Create Tax" : "Create Markup"}
+              </Button>
+            )}
+          </Space>
         }
       >
+        {showBusMarkup && (
+          <Card
+            size="small"
+            title="Bus Markup"
+            className="mb-4"
+            loading={busMarkup.isPending}
+            extra={canEdit && <Button onClick={() => openMarkupForm("busMarkup")}>Edit Bus Markup</Button>}
+          >
+            {busMarkup.isError ? (
+              <span role="status">Unable to load bus markup.</span>
+            ) : busMarkup.data && (
+              <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[
+                { key: "fixed", label: "Fixed per seat", children: `₹${busMarkup.data.flatMarkup.toLocaleString("en-IN")}` },
+                { key: "percent", label: "Percentage", children: `${busMarkup.data.markupPercent}%` },
+              ]} />
+            )}
+          </Card>
+        )}
+
         {/* FILTERS */}
 
         <MarkupFilters
@@ -156,6 +193,11 @@ export default function MarkupsPage() {
       {(canCreate || canEdit || isAdmin) && (
         <MarkupFormModal
           open={open}
+          initialLevel={initialLevel}
+          canCreate={canCreate}
+          canReadBusMarkup={canRead}
+          canSaveBusMarkup={canRead && canEdit}
+          onTaxSaved={showServiceTaxes}
           setOpen={setOpen}
           editData={editData}
           isTaxEdit={isTaxEdit}

@@ -76,6 +76,10 @@ api.interceptors.response.use(
       useLoaderStore.getState().stop();
     }
 
+    if (axios.isCancel(error)) {
+      return Promise.reject(error);
+    }
+
     if (originalRequest.url?.includes("/auth/refresh-token")) {
       useAuthStore.getState().clearUser();
       return Promise.reject(error);
