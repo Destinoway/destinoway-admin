@@ -22,7 +22,7 @@ export const updateDestinationApi = async ({ id, data }) => {
 };
 
 export const deleteDestinationApi = async (id) => {
-  const res = await api.delete(`/destinations/${id}`);
+  const res = await api.delete(`/masterData/${id}`);
 
   return res?.data;
 };

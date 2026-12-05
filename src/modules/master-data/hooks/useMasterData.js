@@ -16,7 +16,7 @@ export const useMasterData = (params = {}, enabled = true) => {
 
   // ===================== GET =====================
 
-  const { data = [], isLoading } = useQuery({
+  const { data = [], isLoading, isError } = useQuery({
     queryKey,
     queryFn: () => getDestinationsApi(params),
     enabled,
@@ -66,6 +66,7 @@ export const useMasterData = (params = {}, enabled = true) => {
   return {
     masterData: data,
     isLoading,
+    isError,
     createMasterData,
     updateMasterData,
     deleteMasterData,
