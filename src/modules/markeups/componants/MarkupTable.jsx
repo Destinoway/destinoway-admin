@@ -14,7 +14,7 @@ import {
   Tooltip,
   Typography,
 } from "antd";
-import { getLevelConfig } from "../data/MarkupsData";
+import { getLevelConfig, SERVICE_TYPE_OPTIONS } from "../data/MarkupsData";
 const { Text } = Typography;
 
 export default function MarkupTable({
@@ -202,6 +202,14 @@ export default function MarkupTable({
           </div>
         </Flex>
       ),
+    },
+
+    {
+      title: "Service Type",
+      dataIndex: "serviceType",
+      render: (value) =>
+        SERVICE_TYPE_OPTIONS.find((option) => option.value === (value ?? "hotel"))
+          ?.label ?? value,
     },
 
     // ================= RULE TYPE =================

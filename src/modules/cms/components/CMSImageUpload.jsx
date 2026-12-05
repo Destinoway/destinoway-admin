@@ -2,66 +2,43 @@
 
 import { LoadingOutlined, PlusOutlined } from "@ant-design/icons";
 import { App, Form, Image, Upload } from "antd";
-import { useState } from "react";
-import { uploadMediaApi } from "../api/cms.service";
+import { useEffect, useRef, useState } from "react";
+import {
+  CMS_IMAGE_ACCEPT,
+  getCMSImageFileError,
+  uploadCMSImage,
+} from "../api/cms.service";
 
 export default function CMSImageUpload({ form, namePath, label = "Image" }) {
   const { message } = App.useApp();
   const [uploading, setUploading] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const image = form.getFieldValue(namePath);
-  const fileList = image
-    ? [
-        {
-          uid: "-1",
-          name: "image",
-          status: "done",
-          url: encodeURI(image),
-        },
-      ]
-    : [];
+  const currentPath = useRef(namePath);
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    currentPath.current = namePath;
+  }, [namePath]);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const handleUpload = async (options) => {
     const { file, onSuccess, onError } = options;
     try {
       setUploading(true);
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("folder", "cms");
-      const res = await uploadMediaApi(formData);
-      const url = res?.data?.url || res?.url;
-      if (!url) {
-        throw new Error("Upload failed");
-      }
+      const url = await uploadCMSImage(file);
 
-      const values = form.getFieldsValue(true);
-      const blockIndex = namePath[2];
-      const fieldKey = namePath[4];
-      const blocks = values?.data?.blocks || [];
-      const updatedBlocks = blocks.map((block, idx) =>
-        idx === blockIndex
-          ? {
-              ...block,
-              data: {
-                ...block.data,
-                [fieldKey]: url,
-              },
-            }
-          : block,
-      );
-
-      form.setFieldsValue({
-        ...values,
-        data: {
-          ...values.data,
-          blocks: updatedBlocks,
-        },
-      });
+      if (!mounted.current) return;
+      form.setFieldValue(currentPath.current, url);
       message.success("Image uploaded");
       onSuccess("ok");
     } catch (err) {
-      console.log(err);
-      message.error("Upload failed");
+      message.error(err?.response?.data?.message || "Upload failed");
       onError(err);
     } finally {
       setUploading(false);
@@ -69,29 +46,7 @@ export default function CMSImageUpload({ form, namePath, label = "Image" }) {
   };
 
   const handleRemove = () => {
-    const values = form.getFieldsValue(true);
-    const blockIndex = namePath[2];
-    const fieldKey = namePath[4];
-    const blocks = values?.data?.blocks || [];
-    const updatedBlocks = blocks.map((block, idx) =>
-      idx === blockIndex
-        ? {
-            ...block,
-            data: {
-              ...block.data,
-              [fieldKey]: null,
-            },
-          }
-        : block,
-    );
-
-    form.setFieldsValue({
-      ...values,
-      data: {
-        ...values.data,
-        blocks: updatedBlocks,
-      },
-    });
+    form.setFieldValue(namePath, null);
     message.success("Image removed");
     return true;
   };
@@ -106,7 +61,7 @@ export default function CMSImageUpload({ form, namePath, label = "Image" }) {
                 uid: "-1",
                 name: "image",
                 status: "done",
-                url: encodeURI(image),
+                url: image,
               },
             ]
           : [];
@@ -119,30 +74,33 @@ export default function CMSImageUpload({ form, namePath, label = "Image" }) {
               fileList={fileList}
               maxCount={1}
               onRemove={handleRemove}
-              accept="image/*"
+              accept={CMS_IMAGE_ACCEPT}
+              disabled={uploading}
+              beforeUpload={(file) => {
+                const error = getCMSImageFileError(file);
+                if (error) {
+                  message.error(error);
+                  return Upload.LIST_IGNORE;
+                }
+                return true;
+              }}
               showUploadList={{
                 showPreviewIcon: true,
                 showRemoveIcon: true,
               }}
               onPreview={() => setPreviewOpen(true)}
             >
-              {!image && (
-                <div>
-                  {uploading ? <LoadingOutlined /> : <PlusOutlined />}
-
-                  <div
-                    style={{
-                      marginTop: 8,
-                    }}
-                  >
-                    {uploading ? "Uploading" : "Upload"}
-                  </div>
+              <div>
+                {uploading ? <LoadingOutlined /> : <PlusOutlined />}
+                <div style={{ marginTop: 8 }}>
+                  {uploading ? "Uploading" : image ? "Replace" : "Upload"}
                 </div>
-              )}
+              </div>
             </Upload>
 
             {image && (
               <Image
+                alt="Uploaded image preview"
                 styles={{
                   root: {
                     display: "none",
@@ -150,7 +108,7 @@ export default function CMSImageUpload({ form, namePath, label = "Image" }) {
                 }}
                 preview={{
                   open: previewOpen,
-                  src: encodeURI(image),
+                  src: image,
                   onOpenChange: (open) => setPreviewOpen(open),
                 }}
               />

@@ -1,7 +1,7 @@
 "use client";
 
 import { DeleteOutlined, EditOutlined } from "@ant-design/icons";
-import { App, Button, Empty, Popconfirm, Table, Tag, Tooltip } from "antd";
+import { Button, Empty, Popconfirm, Table, Tag, Tooltip } from "antd";
 
 import { MASTER_DATA_TYPES } from "../constants/masterData.constants";
 
@@ -13,8 +13,6 @@ export default function MasterDataTable({
   canDelete,
   onEdit,
 }) {
-  const { message } = App.useApp();
-
   const getTypeColor = (type) => {
     switch (type) {
       case MASTER_DATA_TYPES.VACATION_TYPES:
@@ -113,9 +111,9 @@ export default function MasterDataTable({
                     onConfirm={async () => {
                       try {
                         await deleteMasterData.mutateAsync(record._id);
-
-                        message.success("Item deleted successfully");
-                      } catch {}
+                      } catch {
+                        // The API interceptor displays the error message.
+                      }
                     }}
                   >
                     <Button

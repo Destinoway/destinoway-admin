@@ -1,9 +1,12 @@
 "use client";
 
 import { useMasterData } from "@/modules/master-data/hooks/useMasterData";
+import { MASTER_DATA_TYPES } from "@/modules/master-data/constants/masterData.constants";
 import { usePermission } from "@/modules/shared/hooks/usePermission";
 import { CopyOutlined } from "@ant-design/icons";
+import { useQuery } from "@tanstack/react-query";
 import {
+  Alert,
   App,
   Button,
   Card,
@@ -20,9 +23,17 @@ import {
 import Text from "antd/es/typography/Text";
 import { debounce } from "lodash";
 import { useEffect, useMemo } from "react";
+import { useDebounce } from "use-debounce";
+import { getCMSPageBySlugApi } from "../api/cms.service";
 import useCMSForm from "../hooks/useCMSForm";
+import {
+  buildFrontendUrl,
+  slugify,
+} from "../utils/cmsUrl";
 import ImageUpload from "./../../shared/imageUpload/ImageUpload"; // apne path ke hisab se
 import CMSBlocksBuilder from "./CMSBlocksBuilder";
+import { openWebsiteDraftPreview } from "../utils/openWebsiteDraftPreview";
+import CMSRedirectHistory from "./CMSRedirectHistory";
 import CMSSeoFields from "./CMSSeoFields";
 import CMSCitySelector from "./entity-selector/CMSCitySelector";
 import CMSHotelSelector from "./entity-selector/CMSHotelSelector";
@@ -31,16 +42,31 @@ export default function CMSForm({ id }) {
   const { message } = App.useApp();
   const [form] = Form.useForm();
   const entityType = Form.useWatch("entityType", form);
-  const { masterData } = useMasterData(
+  const categoryId = Form.useWatch("categoryId", form);
+  const { canRead: canReadMasterData, isAdmin: isMasterDataAdmin } =
+    usePermission("destination");
+  const {
+    masterData,
+    isLoading: categoriesLoading,
+    isError: categoriesFailed,
+  } = useMasterData(
     {
-      type: "BLOGS",
+      type: MASTER_DATA_TYPES.BLOG_CATEGORIES,
     },
     entityType === "blog",
   );
-
-  console.log("CMSForm masterData", masterData);
+  const blogCategories = masterData
+    .filter((item) => item._id && (item.isActive !== false || item._id === categoryId))
+    .map((item) => ({
+      label: item.isActive === false ? `${item.placeName} (inactive)` : item.placeName,
+      value: item._id,
+      disabled: item.isActive === false,
+    }));
 
   const title = Form.useWatch("title", form);
+  const slug = Form.useWatch("slug", form);
+  const citySlug = Form.useWatch(["data", "citySlug"], form);
+  const [debouncedSlug] = useDebounce(slugify(slug || ""), 500);
   const hotelMeta = Form.useWatch(["data", "hotelMeta"], form);
   const cityMeta = Form.useWatch("cityMeta", form);
 
@@ -65,36 +91,28 @@ export default function CMSForm({ id }) {
   );
 
   useEffect(() => {
-    return () => {
-      debouncedPreview.cancel();
-    };
-  }, [debouncedPreview]);
-
-  useEffect(() => {
     if (id) return;
 
-    if (
-      entityType === "static" ||
-      entityType === "marketing" ||
-      entityType === "blog"
-    ) {
-      if (title) {
-        debouncedPreview();
-      }
-    }
+    debouncedPreview();
+    return () => debouncedPreview.cancel();
+  }, [entityType, title, cityMeta, hotelMeta, slug, citySlug, id, debouncedPreview]);
 
-    if (entityType === "hotelCity") {
-      if (cityMeta?.destination) {
-        debouncedPreview();
+  const slugQuery = useQuery({
+    queryKey: ["cmsSlugCheck", debouncedSlug],
+    queryFn: async () => {
+      try {
+        return await getCMSPageBySlugApi(debouncedSlug);
+      } catch (error) {
+        if (error?.response?.status === 404) return null;
+        throw error;
       }
-    }
-
-    if (entityType === "hotel") {
-      if (hotelMeta?.hotelName) {
-        debouncedPreview();
-      }
-    }
-  }, [entityType, title, cityMeta, hotelMeta, id]);
+    },
+    enabled: Boolean(debouncedSlug),
+    retry: false,
+  });
+  const existingSlugId = slugQuery.data?._id || slugQuery.data?.id;
+  const duplicateSlug = Boolean(slugQuery.data && existingSlugId !== id);
+  const slugCheckFailed = slugQuery.isError;
 
   /*
     PREVIEW
@@ -102,8 +120,14 @@ export default function CMSForm({ id }) {
   const handlePreview = () => {
     const values = form.getFieldsValue(true);
 
-    if (!id) {
-      message.warning("Save draft before preview");
+    if (!values.savedIsPublished || !values.isPublished) {
+      openWebsiteDraftPreview(() => ({
+        title: values.title,
+        slug: slugify(values.slug || values.title),
+        entityType: values.entityType,
+        entityId: values.entityId,
+        data: { ...values.data, cityMeta: values.cityMeta || values.data?.cityMeta },
+      })).catch((error) => message.error(error.message));
       return;
     }
 
@@ -112,25 +136,35 @@ export default function CMSForm({ id }) {
       return;
     }
 
-    const frontendUrl = (
-      process.env.NEXT_PUBLIC_FRONTEND_URL || "http://localhost:3000"
-    ).replace(/\/+$/, "");
-
-    window.open(`${frontendUrl}${values.url}?preview=true`, "_blank");
+    window.open(
+      buildFrontendUrl(values.url, { preview: true }),
+      "_blank",
+      "noopener,noreferrer",
+    );
   };
 
-  // const slug = Form.useWatch("slug", form);
-
   const url = Form.useWatch("url", form);
+  // Keeps trailing "-" while typing; full normalization happens on blur/submit.
+  const handleSlugChange = (event) => {
+    const typedSlug = event.target.value
+      .toLowerCase()
+      .replace(/[\s_]+/g, "-")
+      .replace(/[^a-z0-9-]/g, "")
+      .replace(/-+/g, "-")
+      .replace(/^-/, "");
+
+    form.setFieldValue("slug", typedSlug);
+  };
+
+  const handleSlugBlur = () => {
+    const finalSlug = slugify(form.getFieldValue("slug") || "");
+    form.setFieldValue("slug", finalSlug);
+  };
 
   const handleCopySlug = async () => {
     if (!url) return;
 
-    const baseUrl = (
-      process.env.NEXT_PUBLIC_FRONTEND_URL || "http://localhost:3000"
-    ).replace(/\/+$/, "");
-
-    await navigator.clipboard.writeText(`${baseUrl}${url}`);
+    await navigator.clipboard.writeText(buildFrontendUrl(url));
 
     message.success("URL copied successfully");
   };
@@ -192,12 +226,12 @@ export default function CMSForm({ id }) {
                     label: "City Pages",
                   },
                   {
-                    value: "hotel",
-                    label: "Hotel Pages",
+                    value: "hotelListing",
+                    label: "Hotel Area / Category",
                   },
                   {
-                    value: "marketing",
-                    label: "Marketing",
+                    value: "hotel",
+                    label: "Hotel Pages",
                   },
                   {
                     value: "blog",
@@ -219,6 +253,18 @@ export default function CMSForm({ id }) {
                     label={
                       <span className="font-bold">Select Blog Category</span>
                     }
+                    extra={
+                      !categoriesLoading && !categoriesFailed && (
+                        <Space wrap>
+                          {blogCategories.length === 1 && "Only one blog category is available."}
+                          {(canReadMasterData || isMasterDataAdmin) && (
+                            <a href="/dashboard/master-data" target="_blank" rel="noopener noreferrer">
+                              Manage in Master Data
+                            </a>
+                          )}
+                        </Space>
+                      )
+                    }
                     rules={[
                       {
                         required: true,
@@ -230,10 +276,12 @@ export default function CMSForm({ id }) {
                       size="large"
                       placeholder="Select Blog Category"
                       allowClear
-                      options={(masterData || []).map((item) => ({
-                        label: item.placeName,
-                        value: item._id,
-                      }))}
+                      showSearch={{ optionFilterProp: "label" }}
+                      loading={categoriesLoading}
+                      notFoundContent={
+                        categoriesFailed ? "Could not load blog categories" : "No matching blog categories"
+                      }
+                      options={blogCategories}
                     />
                   </Form.Item>
                 </Col>
@@ -249,8 +297,37 @@ export default function CMSForm({ id }) {
                 </Form.Item>
               </Col>
 
-              <Col xs={24} md={12}>
-                <Form.Item label={<span className="font-bold">Slug</span>}>
+              <Col xs={24} md={6}>
+                <Form.Item
+                  name="slug"
+                  label={<span className="font-bold">Slug</span>}
+                  validateStatus={duplicateSlug ? "warning" : undefined}
+                  help={
+                    duplicateSlug
+                      ? "This slug already exists. Change it before saving."
+                      : undefined
+                  }
+                >
+                  <Input
+                    size="large"
+                    onChange={handleSlugChange}
+                    onBlur={handleSlugBlur}
+                    placeholder="Auto generated"
+                  />
+                </Form.Item>
+                {slugCheckFailed && (
+                  <Alert
+                    type="error"
+                    showIcon
+                    title="Slug availability could not be checked."
+                  />
+                )}
+              </Col>
+
+              <Col xs={24} md={6}>
+                <Form.Item
+                  label={<span className="font-bold">Public URL</span>}
+                >
                   <div
                     style={{
                       display: "flex",
@@ -283,12 +360,26 @@ export default function CMSForm({ id }) {
               </Col>
             </Row>
 
-            {entityType === "hotelCity" && <CMSCitySelector form={form} />}
+            {entityType === "hotelListing" && (
+              <Form.Item
+                name={["data", "citySlug"]}
+                label="City slug"
+                rules={[{ required: true, message: "Enter a city slug" }]}
+              >
+                <Input placeholder="jaipur" />
+              </Form.Item>
+            )}
+
+            {id && <CMSRedirectHistory id={id} />}
+
+            {entityType === "hotelCity" && (
+              <CMSCitySelector form={form} entityType={entityType} />
+            )}
 
             {entityType === "hotel" && (
               <Row gutter={16}>
                 <Col xs={24} md={12}>
-                  <CMSCitySelector form={form} />
+                  <CMSCitySelector form={form} entityType={entityType} />
                 </Col>
 
                 <Col xs={24} md={12}>
@@ -328,6 +419,22 @@ export default function CMSForm({ id }) {
                   ]}
                 >
                   <ImageUpload />
+                </Form.Item>
+                <Form.Item
+                  name="featuredImageAlt"
+                  label={<span className="font-bold">Featured Image ALT</span>}
+                  rules={[
+                    {
+                      max: 500,
+                      message: "ALT text must be at most 500 characters",
+                    },
+                  ]}
+                >
+                  <Input
+                    placeholder="Describe the featured image"
+                    showCount
+                    maxLength={500}
+                  />
                 </Form.Item>
               </>
             )}
@@ -372,7 +479,7 @@ export default function CMSForm({ id }) {
                 boxShadow: "0 4px 20px rgba(0,0,0,0.04)",
               }}
             >
-              <CMSSeoFields />
+              <CMSSeoFields form={form} id={id} />
 
               <Form.Item
                 name="isPublished"
@@ -392,7 +499,7 @@ export default function CMSForm({ id }) {
                   block
                   size="large"
                   onClick={handlePreview}
-                  disabled={!form.getFieldValue("url")}
+                  disabled={Boolean(id) && !title}
                 >
                   Preview
                 </Button>

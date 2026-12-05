@@ -28,7 +28,7 @@ export const menuItems = [
   {
     key: "/dashboard/bookings",
     icon: <BookOutlined />,
-    label: <Link href="/dashboard#">Bookings</Link>,
+    label: <Link href="/dashboard/bookings">Bookings</Link>,
     module: "Bookings",
   },
 
@@ -76,6 +76,11 @@ export const menuItems = [
       {
         key: "/dashboard/cms/create",
         label: <Link href="/dashboard/cms/create">Create Pages</Link>,
+        module: "cmsPages",
+      },
+      {
+        key: "/dashboard/cms/popular-routes",
+        label: <Link href="/dashboard/cms/popular-routes">Popular Routes</Link>,
         module: "cmsPages",
       },
     ],

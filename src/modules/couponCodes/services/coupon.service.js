@@ -4,7 +4,7 @@ import api from "@/services/api";
 
 export const createCouponApi = async (data) => {
   const res = await api.post("/couponCode/create-coupon", data, {
-    // skipToast: true,
+    headers: { "Content-Type": "application/json" },
   });
 
   return res?.data;
@@ -39,7 +39,9 @@ export const getSingleCouponApi = async (id) => {
 // ================= UPDATE =================
 
 export const updateCouponApi = async ({ id, data }) => {
-  const res = await api.put(`/couponCode/update-coupon/${id}`, data);
+  const res = await api.put(`/couponCode/update-coupon/${id}`, data, {
+    headers: { "Content-Type": "application/json" },
+  });
 
   return res?.data;
 };

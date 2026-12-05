@@ -4,6 +4,8 @@ import { PercentageOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 
 import {
+  Alert,
+  App,
   Button,
   Card,
   Col,
@@ -16,15 +18,20 @@ import {
   Typography,
 } from "antd";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { LEVEL_OPTIONS } from "../data/MarkupsData";
-import { useMarkups } from "../hooks/useMarkups";
+import { useBusMarkup, useMarkups } from "../hooks/useMarkups";
 import LevelFields from "./LevelFields";
 import ServiceTaxFields from "./ServiceTaxFields";
 const { Text, Title } = Typography;
 
 export default function MarkupFormModal({
   open,
+  initialLevel,
+  canCreate,
+  canReadBusMarkup,
+  canSaveBusMarkup,
+  onTaxSaved,
   setOpen,
   editData,
   isTaxEdit,
@@ -32,20 +39,40 @@ export default function MarkupFormModal({
   setIsTaxEdit,
 }) {
   const [form] = Form.useForm();
+  const { message } = App.useApp();
+  const [taxSaveError, setTaxSaveError] = useState("");
   const level = Form.useWatch("level", form);
-  const ruleType = Form.useWatch("ruleType", form);
-  const taxType = Form.useWatch("taxType", form);
   const markupType = Form.useWatch("markupType", form);
-  const markupValue = Form.useWatch("markupValue", form);
+  const busMarkupType = Form.useWatch("busMarkupType", form);
+  const isBusMarkup = level === "busMarkup";
+  const { settings: busSettings, save: saveBusSettings } = useBusMarkup(open && isBusMarkup && canReadBusMarkup);
+  const savedBusMarkup = busSettings.data;
+  const hasBothBusMarkups = savedBusMarkup?.flatMarkup > 0 && savedBusMarkup?.markupPercent > 0;
+  const busFieldsDisabled = !canSaveBusMarkup || !busSettings.isSuccess ||
+    busSettings.isFetching || saveBusSettings.isPending;
   const { createMarkup, updateMarkup, createTax, updateTax } = useMarkups();
 
   const handleClose = () => {
+    saveBusSettings.reset();
+    setTaxSaveError("");
     form.resetFields();
     setEditData(null);
     setIsTaxEdit(false);
 
     setOpen(false);
   };
+
+  useEffect(() => {
+    if (!open || !isBusMarkup || !savedBusMarkup || busSettings.isFetching) return;
+    const { flatMarkup, markupPercent } = savedBusMarkup;
+    let type;
+    if (flatMarkup > 0 && markupPercent === 0) type = "fixed";
+    if (markupPercent > 0 && flatMarkup === 0) type = "percentage";
+    form.setFieldsValue({
+      busMarkupType: type,
+      busMarkupValue: type === "fixed" ? flatMarkup : type === "percentage" ? markupPercent : undefined,
+    });
+  }, [open, isBusMarkup, savedBusMarkup, busSettings.isFetching, form]);
 
   // ================= EDIT =================
 
@@ -60,6 +87,7 @@ export default function MarkupFormModal({
         form.setFieldsValue({
           level: "serviceTax",
           countryCode: editData?.countryCode,
+          serviceType: editData?.serviceType ?? "hotel",
           ruleType: editData?.ruleType,
           taxType: editData?.taxType,
 
@@ -112,12 +140,28 @@ export default function MarkupFormModal({
       });
     } else {
       form.resetFields();
+      if (open) form.setFieldValue("level", initialLevel);
     }
-  }, [editData, open, form, isTaxEdit]);
+  }, [editData, open, form, initialLevel, isTaxEdit]);
 
   // ================= SUBMIT =================
 
   const onFinish = async (values) => {
+    if (values.level === "busMarkup") {
+      if (busFieldsDisabled) return;
+      const { busMarkupType: type, busMarkupValue: value } = values;
+      try {
+        await saveBusSettings.mutateAsync({
+          flatMarkup: type === "fixed" ? value : 0,
+          markupPercent: type === "percentage" ? value : 0,
+        });
+        message.success("Bus markup saved");
+        handleClose();
+      } catch {
+        // Keep the form open so the admin can review the error and retry.
+      }
+      return;
+    }
     console.log("values", values);
     // ================= SERVICE TAX =================
 
@@ -126,7 +170,7 @@ export default function MarkupFormModal({
         countryCode: values.countryCode,
         ruleType: values.ruleType,
         taxType: values.taxType,
-        serviceType: "hotel",
+        serviceType: values.serviceType,
         isActive: editData?.isActive ?? true,
       };
 
@@ -138,21 +182,26 @@ export default function MarkupFormModal({
 
       // ================= UPDATE =================
 
-      if (isTaxEdit) {
-        await updateTax.mutateAsync({
-          id: editData._id,
-          data: payload,
-        });
-      }
-
-      // ================= CREATE =================
-      else {
-        await createTax.mutateAsync(payload);
+      setTaxSaveError("");
+      try {
+        const result = isTaxEdit
+          ? await updateTax.mutateAsync({ id: editData._id, data: payload })
+          : await createTax.mutateAsync(payload);
+        if (result?.success === false) {
+          setTaxSaveError(result.message || "Unable to save the service tax rule.");
+          return;
+        }
+      } catch (error) {
+        setTaxSaveError(
+          error.response?.data?.message || error.message ||
+            "Unable to save the service tax rule.",
+        );
+        return;
       }
 
       form.resetFields();
-
       setOpen(false);
+      if (!isTaxEdit) onTaxSaved();
 
       return;
     }
@@ -210,7 +259,7 @@ export default function MarkupFormModal({
       centered
       width={760}
       destroyOnHidden
-      onCancel={handleClose}
+      onCancel={saveBusSettings.isPending ? undefined : handleClose}
       styles={{
         body: {
           paddingTop: 10,
@@ -225,7 +274,9 @@ export default function MarkupFormModal({
               fontSize: 18,
             }}
           >
-            {level === "serviceTax"
+            {isBusMarkup
+              ? "Create Bus Markup"
+              : level === "serviceTax"
               ? editData
                 ? "Edit Service Tax"
                 : "Create Service Tax"
@@ -241,7 +292,12 @@ export default function MarkupFormModal({
         </div>
       }
     >
-      <Form form={form} layout="vertical" onFinish={onFinish}>
+      <Form
+        form={form}
+        layout="vertical"
+        initialValues={{ serviceType: "hotel" }}
+        onFinish={onFinish}
+      >
         {/* ================= LEVEL ================= */}
 
         <div
@@ -272,7 +328,9 @@ export default function MarkupFormModal({
             ]}
           >
             <Row gutter={[10, 10]}>
-              {LEVEL_OPTIONS?.map((item) => {
+              {LEVEL_OPTIONS.filter(({ value }) =>
+                value === "busMarkup" ? !editData && canReadBusMarkup : Boolean(editData || canCreate),
+              ).map((item) => {
                 const active = level === item?.value;
 
                 return (
@@ -280,7 +338,9 @@ export default function MarkupFormModal({
                     <Card
                       hoverable
                       size="small"
-                      onClick={() => form.setFieldValue("level", item?.value)}
+                      onClick={() => {
+                        if (!saveBusSettings.isPending) form.setFieldValue("level", item.value);
+                      }}
                       styles={{
                         body: {
                           padding: 10,
@@ -373,7 +433,76 @@ export default function MarkupFormModal({
 
         {/* ================= MARKUP CONFIG ================= */}
 
-        {level !== "serviceTax" && (
+        {isBusMarkup && (
+          <>
+            <Row gutter={16}>
+              <Col xs={24} md={12}>
+                <Form.Item
+                  label="Markup Type"
+                  name="busMarkupType"
+                  preserve={false}
+                  rules={[{ required: true, message: "Please select markup type" }]}
+                >
+                  <Select
+                    size="large"
+                    placeholder="Select Type"
+                    disabled={busFieldsDisabled}
+                    onChange={(type) => {
+                      const savedValue = type === "fixed" ? savedBusMarkup?.flatMarkup : savedBusMarkup?.markupPercent;
+                      form.setFieldValue("busMarkupValue", savedValue || undefined);
+                    }}
+                    options={[
+                      { label: "Fixed", value: "fixed" },
+                      { label: "Percentage", value: "percentage" },
+                    ]}
+                  />
+                </Form.Item>
+              </Col>
+              {busMarkupType && (
+                <Col xs={24} md={12}>
+                  <Form.Item
+                    label={busMarkupType === "fixed" ? "Fixed markup (₹ per seat)" : "Percentage markup (%)"}
+                    name="busMarkupValue"
+                    preserve={false}
+                    rules={[
+                      { required: true, message: "Please enter markup value" },
+                      {
+                        validator: (_, value) => value == null ||
+                          (value >= 0 && Number.isSafeInteger(Math.round(value * 100)) &&
+                            value === Math.round(value * 100) / 100)
+                          ? Promise.resolve()
+                          : Promise.reject(new Error("Enter a non-negative value with up to two decimal places.")),
+                      },
+                    ]}
+                  >
+                    <InputNumber size="large" min={0} disabled={busFieldsDisabled} style={{ width: "100%" }} />
+                  </Form.Item>
+                </Col>
+              )}
+            </Row>
+            {busSettings.isFetching && <Text type="secondary">Loading saved bus markup…</Text>}
+            {busSettings.isError && (
+              <Alert
+                type="error"
+                showIcon
+                title={busSettings.error?.response?.data?.message || busSettings.error.message}
+                action={<Button size="small" onClick={() => busSettings.refetch()}>Retry</Button>}
+              />
+            )}
+            {hasBothBusMarkups && (
+              <Alert
+                type="info"
+                title={`Saved markup is ₹${savedBusMarkup.flatMarkup} per seat plus ${savedBusMarkup.markupPercent}%. Select which type to keep before saving.`}
+              />
+            )}
+            {!canSaveBusMarkup && <Text type="secondary">Updating Bus Markup requires Markups update permission.</Text>}
+            {saveBusSettings.isError && (
+              <Alert type="error" showIcon title={saveBusSettings.error?.response?.data?.message || saveBusSettings.error.message} />
+            )}
+          </>
+        )}
+
+        {level !== "serviceTax" && !isBusMarkup && (
           <div
             style={{
               marginBottom: 18,
@@ -494,6 +623,10 @@ export default function MarkupFormModal({
           </div>
         )}
 
+        {level === "serviceTax" && taxSaveError && (
+          <Alert type="error" showIcon title={taxSaveError} style={{ marginBottom: 16 }} />
+        )}
+
         {/* ================= ACTIONS ================= */}
 
         <div
@@ -504,20 +637,24 @@ export default function MarkupFormModal({
             gap: 10,
           }}
         >
-          <Button onClick={handleClose}>Cancel</Button>
+          <Button onClick={handleClose} disabled={saveBusSettings.isPending}>Cancel</Button>
 
           <Button
             type="primary"
             htmlType="submit"
+            disabled={isBusMarkup && busFieldsDisabled}
             icon={<PercentageOutlined />}
             loading={
               createMarkup.isPending ||
               updateMarkup.isPending ||
               createTax.isPending ||
-              updateTax.isPending
+              updateTax.isPending ||
+              saveBusSettings.isPending
             }
           >
-            {level === "serviceTax"
+            {isBusMarkup
+              ? "Save"
+              : level === "serviceTax"
               ? editData
                 ? "Update Tax"
                 : "Create Tax"

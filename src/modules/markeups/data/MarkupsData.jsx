@@ -1,10 +1,16 @@
 import {
+  CarOutlined,
   EnvironmentOutlined,
   GlobalOutlined,
   HomeOutlined,
   PercentageOutlined,
   ShopOutlined,
 } from "@ant-design/icons";
+
+export const SERVICE_TYPE_OPTIONS = [
+  { label: "Hotel", value: "hotel" },
+  { label: "Bus", value: "bus" },
+];
 
 export const LEVEL_OPTIONS = [
   {
@@ -40,6 +46,12 @@ export const LEVEL_OPTIONS = [
     value: "hotel",
     icon: <HomeOutlined />,
     color: "#eb2f96",
+  },
+  {
+    label: "Bus Markup",
+    value: "busMarkup",
+    icon: <CarOutlined />,
+    color: "#08979c",
   },
   {
     label: "Service Tax",
@@ -120,7 +132,7 @@ export const levelOptions = [
     value: "hotel",
   },
   {
-    label: "serviceTax",
+    label: "Service Tax",
     value: "serviceTax",
   },
 ];
