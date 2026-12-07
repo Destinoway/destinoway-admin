@@ -44,6 +44,7 @@ export default function CouponFormModal({
         discountType: editData.discountType,
         discountValue: editData.discountValue,
         minAmount: editData.minAmount,
+        maxDiscountAmount: editData.maxDiscountAmount,
 
         validity:
           editData?.validity?.startDate && editData?.validity?.endDate
@@ -55,7 +56,6 @@ export default function CouponFormModal({
 
         isAutoApply: editData.isAutoApply,
         isActive: editData.isActive,
-        image: editData.image,
       });
     } else {
       form.resetFields();
@@ -75,16 +75,6 @@ export default function CouponFormModal({
 
         endDate: values.validity?.[1]?.endOf("day")?.toISOString(),
       },
-    };
-
-    // Form wale dayjs array ko remove kar do
-    delete payload.validity;
-
-    // Fir validity object add karo
-    payload.validity = {
-      startDate: values.validity?.[0]?.startOf("day")?.toISOString(),
-
-      endDate: values.validity?.[1]?.endOf("day")?.toISOString(),
     };
 
     try {
@@ -286,7 +276,12 @@ export default function CouponFormModal({
         </Row>
 
         <Row gutter={16}>
-          <Col span={24}>
+          <Col xs={24} md={8}>
+            <Form.Item label="Maximum Discount (₹)" name="maxDiscountAmount">
+              <InputNumber min={0} size="large" style={{ width: "100%" }} />
+            </Form.Item>
+          </Col>
+          <Col xs={24} md={16}>
             <Form.Item
               label="Coupon Validity"
               name="validity"

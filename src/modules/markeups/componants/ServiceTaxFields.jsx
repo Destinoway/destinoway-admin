@@ -4,6 +4,7 @@ import { MinusCircleOutlined, PlusOutlined } from "@ant-design/icons";
 import { Button, Col, Form, InputNumber, Row, Select, Space } from "antd";
 import { useEffect, useMemo, useState } from "react";
 import { useDebounce } from "use-debounce";
+import { SERVICE_TYPE_OPTIONS } from "../data/MarkupsData";
 import { useLocations } from "../hooks/useLocations";
 
 export default function ServiceTaxFields() {
@@ -11,7 +12,11 @@ export default function ServiceTaxFields() {
 
   const ruleType = Form.useWatch("ruleType", form);
   const taxType = Form.useWatch("taxType", form);
-  const slabs = Form.useWatch("slabs", form);
+  const serviceType = Form.useWatch("serviceType", form);
+  const serviceOptions =
+    serviceType && !SERVICE_TYPE_OPTIONS.some(({ value }) => value === serviceType)
+      ? [...SERVICE_TYPE_OPTIONS, { label: serviceType, value: serviceType }]
+      : SERVICE_TYPE_OPTIONS;
 
   const [countrySearch, setCountrySearch] = useState("");
   const [debouncedCountrySearch] = useDebounce(countrySearch, 500);
@@ -83,6 +88,23 @@ export default function ServiceTaxFields() {
           </Form.Item>
         </Col>
       </Row>
+
+      <Form.Item
+        label="Service Type"
+        name="serviceType"
+        rules={[{ required: true, message: "Please select service type" }]}
+        extra={
+          serviceType === "bus"
+            ? "Bus checkout GST currently uses backend environment settings."
+            : undefined
+        }
+      >
+        <Select
+          size="large"
+          placeholder="Select Service Type"
+          options={serviceOptions}
+        />
+      </Form.Item>
 
       {/* ================= RULE TYPE ================= */}
 

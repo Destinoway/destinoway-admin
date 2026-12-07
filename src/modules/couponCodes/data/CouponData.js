@@ -7,10 +7,10 @@ export const moduleOptions = [
   //   label: "Flight",
   //   value: "flight",
   // },
-  // {
-  //   label: "Bus",
-  //   value: "bus",
-  // },
+  {
+    label: "Bus",
+    value: "bus",
+  },
   // {
   //   label: "Holiday",
   //   value: "holiday",

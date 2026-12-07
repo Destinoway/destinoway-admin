@@ -6,12 +6,33 @@ import {
   deleteMarkupApi,
   deleteTaxApi,
   getMarkupsApi,
+  getBusMarkup,
   getTaxesApi,
   updateMarkupApi,
   updateMarkupStatusApi,
   updateTaxApi,
   updateTaxStatusApi,
+  saveBusMarkup,
 } from "../services/markup.service";
+
+const busMarkupKey = ["bus-markup"];
+
+export function useBusMarkup(enabled) {
+  const queryClient = useQueryClient();
+  const settings = useQuery({
+    queryKey: busMarkupKey,
+    queryFn: ({ signal }) => getBusMarkup(signal),
+    enabled,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  const save = useMutation({
+    mutationFn: saveBusMarkup,
+    onSuccess: (data) => queryClient.setQueryData(busMarkupKey, data),
+  });
+  return { settings, save };
+}
 
 export const useMarkups = (params = {}) => {
   const queryClient = useQueryClient();
@@ -87,11 +108,7 @@ export const useMarkups = (params = {}) => {
   const createTax = useMutation({
     mutationFn: createTaxApi,
 
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ["markups"],
-      });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["taxes"] }),
   });
 
   const { data: taxData, isLoading: taxLoading } = useQuery({

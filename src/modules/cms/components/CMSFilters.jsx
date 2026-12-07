@@ -48,6 +48,10 @@ export default function CMSFilters({
           },
 
           {
+            value: "hotelListing",
+            label: "Hotel Area / Category",
+          },
+          {
             value: "hotelCity",
             label: "City",
           },
