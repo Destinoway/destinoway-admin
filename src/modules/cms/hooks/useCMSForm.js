@@ -1,8 +1,9 @@
 "use client";
 
 import { App } from "antd";
+import { getCitiesHotelsApi } from "@/modules/markeups/services/markup.service";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   getCMSPageApi,
   getCMSPageBySlugApi,
@@ -12,10 +13,14 @@ import { useCMS } from "./useCMS";
 import { slugify } from "../utils/cmsUrl";
 import { normalizeCityMeta } from "../utils/cityMeta";
 
+const hasCityCoordinates = (city) =>
+  city?.coordinates?.lat != null && city?.coordinates?.long != null;
+
 export default function useCMSForm({ id, form }) {
   const router = useRouter();
   const { message } = App.useApp();
   const { createCMS, updateCMS } = useCMS({}, false);
+  const [isRefreshingCity, setIsRefreshingCity] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -120,21 +125,47 @@ export default function useCMSForm({ id, form }) {
   };
 
   const handleSubmit = async () => {
-    const formValues = form.getFieldsValue(true);
+    let formValues = form.getFieldsValue(true);
 
     if (formValues.entityType === "hotelCity") {
-      const c = formValues.cityMeta;
-      const hasCoords =
-        (c?.coordinates?.lat ?? c?.latitude) != null &&
-        (c?.coordinates?.long ?? c?.longitude) != null;
-      if (!c?.destination || !c?.destinationId || !hasCoords) {
+      const city = formValues.cityMeta;
+      if (!city?.destination || !city?.destinationId) {
         showFieldErrors([{
           name: "selectedCity",
-          errors: [!c?.destination || !c?.destinationId
-            ? "Search for and select the city again to load its destination details."
-            : "This destination has missing coordinates. Search for the city and select it from the results to refresh its details."],
+          errors: ["Search for and select the city again to load its destination details."],
         }]);
         return;
+      }
+
+      if (!hasCityCoordinates(city)) {
+        setIsRefreshingCity(true);
+        let refreshedCity;
+        let error = "Destination search did not return coordinates for this city.";
+        try {
+          const results = await getCitiesHotelsApi(city.destination);
+          const destinationId = String(city.destinationId);
+          refreshedCity = (Array.isArray(results) ? results : [])
+            .filter((item) => [item?.id, item?.destinationId].some(
+              (resultId) => resultId != null && String(resultId) === destinationId,
+            ))
+            .map((item) => normalizeCityMeta(item, city.destinationId))
+            .find(hasCityCoordinates);
+        } catch {
+          error = "Could not refresh this destination's coordinates. Try saving again.";
+        } finally {
+          setIsRefreshingCity(false);
+        }
+
+        const current = form.getFieldsValue(true);
+        if (current.cityMeta !== city || current.entityType !== "hotelCity") return;
+        if (!refreshedCity) {
+          showFieldErrors([{ name: "selectedCity", errors: [error] }]);
+          return;
+        }
+
+        const cityMeta = { ...city, coordinates: refreshedCity.coordinates };
+        form.setFieldValue("cityMeta", cityMeta);
+        formValues = { ...current, cityMeta };
       }
     }
 
@@ -252,6 +283,6 @@ export default function useCMSForm({ id, form }) {
   return {
     handleSubmit,
     previewSlug,
-    isSubmitting: createCMS.isPending || updateCMS.isPending,
+    isSubmitting: isRefreshingCity || createCMS.isPending || updateCMS.isPending,
   };
 }
