@@ -49,6 +49,7 @@ export default function BusBookingDetailsPage({ bookingId }) {
 
   const journey = booking ? busJourney(booking) : {};
   const contact = booking?.contact ?? booking?.contactInfo ?? {};
+  const contactName = contact.name?.trim() || [contact.firstName, contact.lastName].filter(Boolean).join(" ").trim();
   const fare = booking?.fareBreakdown ?? {};
   const currency = booking?.currency ?? fare.currency;
   const payment = booking?.payment ?? {};
@@ -100,7 +101,7 @@ export default function BusBookingDetailsPage({ bookingId }) {
             ["Cancellation status", busStatus(booking.cancellationStatus)],
           ]} />
           <DetailCard title="Contact" fields={[
-            ["Name", contact.name ?? [contact.firstName, contact.lastName].filter(Boolean).join(" ")],
+            [contactName ? "Name" : "Lead passenger", contactName || (passengers[0] ? passenger(passengers[0]) : null)],
             ["Email", contact.email],
             ["Phone", contact.phone ?? contact.mobile],
           ]} />

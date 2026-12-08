@@ -10,6 +10,7 @@ import {
 } from "../api/cms.service";
 import { useCMS } from "./useCMS";
 import { slugify } from "../utils/cmsUrl";
+import { normalizeCityMeta } from "../utils/cityMeta";
 
 export default function useCMSForm({ id, form }) {
   const router = useRouter();
@@ -30,7 +31,7 @@ export default function useCMSForm({ id, form }) {
             featuredImage: page?.featuredImage ?? page?.blogMeta?.featuredImage,
           },
           keywords: page?.keywords?.join(", "),
-          cityMeta: page?.data?.cityMeta,
+          cityMeta: normalizeCityMeta(page?.data?.cityMeta, page?.entityId),
 
           selectedCity: page?.data?.cityMeta?.destinationId || page?.entityId,
 
@@ -113,6 +114,11 @@ export default function useCMSForm({ id, form }) {
     }
   }, [form]);
 
+  const showFieldErrors = (fields) => {
+    form.setFields(fields);
+    form.scrollToField(fields[0].name, { focus: true });
+  };
+
   const handleSubmit = async () => {
     const formValues = form.getFieldsValue(true);
 
@@ -122,16 +128,21 @@ export default function useCMSForm({ id, form }) {
         (c?.coordinates?.lat ?? c?.latitude) != null &&
         (c?.coordinates?.long ?? c?.longitude) != null;
       if (!c?.destination || !c?.destinationId || !hasCoords) {
-        message.warning(
-          "City name, destination ID and coordinates are required",
-        );
+        showFieldErrors([{
+          name: "selectedCity",
+          errors: [!c?.destination || !c?.destinationId
+            ? "Search for and select the city again to load its destination details."
+            : "This destination has missing coordinates. Search for the city and select it from the results to refresh its details."],
+        }]);
         return;
       }
     }
 
     if (formValues.entityType === "hotel") {
       if (!formValues.cityMeta?.destination || !formValues.entityId) {
-        message.warning("City and hotel selection are required");
+        showFieldErrors(!formValues.cityMeta?.destination
+          ? [{ name: "selectedCity", errors: ["Select a destination to load its city details."] }]
+          : [{ name: "selectedHotel", errors: ["Select a hotel to load its details."] }]);
         return;
       }
     }
@@ -142,7 +153,14 @@ export default function useCMSForm({ id, form }) {
       formValues.slug || (listing ? formValues.title : ""),
     );
     if (listing && (!citySlug || !finalSlug)) {
-      message.warning("City slug and page slug are required");
+      const fields = [];
+      if (!finalSlug) {
+        fields.push({ name: "slug", errors: ["Enter a valid page slug."] });
+      }
+      if (!citySlug) {
+        fields.push({ name: ["data", "citySlug"], errors: ["Enter a valid city slug."] });
+      }
+      showFieldErrors(fields);
       return;
     }
     if (finalSlug !== (formValues.slug || "")) {
@@ -153,14 +171,18 @@ export default function useCMSForm({ id, form }) {
       try {
         const existing = await getCMSPageBySlugApi(finalSlug);
         if (existing && (existing._id || existing.id) !== id) {
-          message.warning(
-            `Slug "${finalSlug}" already exists. Please change it.`,
-          );
+          showFieldErrors([{
+            name: "slug",
+            errors: [`Slug "${finalSlug}" already exists. Please change it.`],
+          }]);
           return;
         }
       } catch (err) {
         if (err?.response?.status !== 404) {
-          message.error("Could not verify whether this slug is available.");
+          showFieldErrors([{
+            name: "slug",
+            errors: ["Could not verify whether this slug is available. Try saving again."],
+          }]);
           return;
         }
       }
@@ -209,7 +231,7 @@ export default function useCMSForm({ id, form }) {
       const apiMessage = err?.response?.data?.message;
       // The API client already toasts the error; also pin slug errors to the field.
       if (/slug/i.test(apiMessage || "")) {
-        form.setFields([{ name: "slug", errors: [apiMessage] }]);
+        showFieldErrors([{ name: "slug", errors: [apiMessage] }]);
       }
     }
   };

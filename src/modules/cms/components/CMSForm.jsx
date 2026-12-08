@@ -174,6 +174,7 @@ export default function CMSForm({ id }) {
       form={form}
       layout="vertical"
       onFinish={handleSubmit}
+      scrollToFirstError={{ focus: true }}
       initialValues={{
         isPublished: true,
         entityType: "static",
@@ -301,8 +302,7 @@ export default function CMSForm({ id }) {
                 <Form.Item
                   name="slug"
                   label={<span className="font-bold">Slug</span>}
-                  validateStatus={duplicateSlug ? "warning" : undefined}
-                  help={
+                  extra={
                     duplicateSlug
                       ? "This slug already exists. Change it before saving."
                       : undefined

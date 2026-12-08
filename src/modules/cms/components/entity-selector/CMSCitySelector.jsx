@@ -4,6 +4,7 @@ import { getCitiesHotelsApi } from "@/modules/markeups/services/markup.service";
 import { Form, Select } from "antd";
 import { useState } from "react";
 import { useDebouncedCallback } from "use-debounce";
+import { normalizeCityMeta } from "../../utils/cityMeta";
 
 export default function CMSCitySelector({ form, entityType }) {
   const [loading, setLoading] = useState(false);
@@ -19,11 +20,7 @@ export default function CMSCitySelector({ form, entityType }) {
           {
             label: cityMeta.destination,
             value: selectedCity,
-            raw: {
-              name: cityMeta.destination,
-              id: selectedCity,
-              type: "city",
-            },
+            raw: cityMeta,
           },
         ]
       : options;
@@ -72,14 +69,12 @@ export default function CMSCitySelector({ form, entityType }) {
         loading={loading}
         onSearch={fetchCities}
         onChange={(value, option) => {
-          const city = option?.raw || {};
-          const coordinates = city?.coordinates || {
-            lat: city?.latitude ?? null,
-            long: city?.longitude ?? null,
-          };
+          const raw = option?.raw || {};
+          const cityId = raw.id || raw.destinationId || value;
+          const city = normalizeCityMeta(raw, cityId);
+          const { coordinates } = city;
           const displayName =
-            city?.displayName || city?.name || city?.city || "";
-          const cityId = city?.id || city?.destinationId || value;
+            city?.displayName || city?.name || city?.city || city.destination || "";
 
           form.setFieldValue(
             "entityId",
