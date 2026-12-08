@@ -30,7 +30,7 @@ export default function useCMSForm({ id, form }) {
         const page = await getCMSPageApi(id);
 
         form.setFieldsValue({
-          ...page,
+          ...page, 
           blogMeta: {
             ...page?.blogMeta,
             featuredImage: page?.featuredImage ?? page?.blogMeta?.featuredImage,
