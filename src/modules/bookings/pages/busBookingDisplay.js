@@ -15,7 +15,7 @@ export function busJourney(booking) {
   const to = placeName(journey.to ?? journey.destination ?? booking.to ?? booking.destinationCity);
   return {
     route: typeof journey === "string" ? journey : [from, to].filter(Boolean).join(" → ") || "—",
-    date: journey.departureDate ?? journey.travelDate ?? journey.date ?? booking.departureDate ?? booking.travelDate,
+    date: booking.journeyDate ?? journey.departureDate ?? journey.travelDate ?? journey.date ?? booking.departureDate ?? booking.travelDate,
   };
 }
 
