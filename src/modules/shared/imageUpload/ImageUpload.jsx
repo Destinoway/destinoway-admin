@@ -2,8 +2,18 @@
 
 import { LoadingOutlined, PlusOutlined } from "@ant-design/icons";
 import { Upload, message } from "antd";
-import { useEffect, useState } from "react";
 import { useMediaUpload } from "./hooks/useMediaUpload";
+
+function uploadedImage(url, uid, name) {
+  return {
+    uid,
+    name,
+    status: "done",
+    url,
+    // Ant Design's URL extension check omits AVIF.
+    type: /\.avif(?:[?#]|$)/i.test(url) ? "image/avif" : undefined,
+  };
+}
 
 export default function ImageUpload({
   value,
@@ -19,39 +29,12 @@ export default function ImageUpload({
 }) {
   const { uploadMedia } = useMediaUpload();
 
-  const [fileList, setFileList] = useState([]);
-
-  useEffect(() => {
-    if (!value) {
-      setFileList([]);
-      return;
-    }
-
-    if (multiple && Array.isArray(value)) {
-      setFileList(
-        value.map((url, index) => ({
-          uid: `${index}`,
-          name: `Image ${index + 1}`,
-          status: "done",
-          url,
-        })),
-      );
-      return;
-    }
-
-    if (typeof value === "string" && value.trim()) {
-      setFileList([
-        {
-          uid: "-1",
-          name: "image",
-          status: "done",
-          url: value,
-        },
-      ]);
-    } else {
-      setFileList([]);
-    }
-  }, [value, multiple]);
+  let fileList = [];
+  if (multiple && Array.isArray(value)) {
+    fileList = value.map((url, index) => uploadedImage(url, String(index), `Image ${index + 1}`));
+  } else if (typeof value === "string" && value.trim()) {
+    fileList = [uploadedImage(value, "-1", "image")];
+  }
 
   const beforeUpload = (file) => {
     const isImage = file.type.startsWith("image/");
